@@ -19,7 +19,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
-/** @type {Map<string, { hostWs: import('ws').WebSocket | null, remotes: Set<import('ws').WebSocket>, queue: {id:number,title:string}[], nextId: number }>} */
+/** @type {Map<string, { hostWs: import('ws').WebSocket | null, remotes: Set<import('ws').WebSocket>, queue: {id:number,title:string,singer:string}[], nextId: number }>} */
 const rooms = new Map();
 
 function getLanUrl() {
@@ -113,8 +113,9 @@ wss.on('connection', (ws) => {
       const room = rooms.get(joinedCode);
       if (!room) return;
       const title = String(msg.title || '').trim().slice(0, 120);
+      const singer = String(msg.singer || '').trim().slice(0, 60) || 'Гость';
       if (!title) return;
-      room.queue.push({ id: room.nextId++, title });
+      room.queue.push({ id: room.nextId++, title, singer });
       broadcastQueue(joinedCode);
       return;
     }

@@ -83,7 +83,7 @@
     for (const item of queue) {
       const li = document.createElement('li');
       const span = document.createElement('span');
-      span.textContent = item.title;
+      span.textContent = `${item.title} — ${item.singer || 'Гость'}`;
       const btn = document.createElement('button');
       btn.textContent = '✕';
       btn.title = 'Удалить из очереди';
