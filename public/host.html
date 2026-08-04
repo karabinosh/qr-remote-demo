@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Karaoke Host — QR Remote demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #0f1115; color: #f2f2f2; font-family: system-ui, sans-serif;
+  }
+  .card {
+    background: #171a21; border: 1px solid #2a2e38; border-radius: 16px;
+    padding: 32px; width: min(92vw, 420px); text-align: center;
+  }
+  h1 { font-size: 1.1rem; font-weight: 600; margin: 0 0 4px; color: #9aa4b2; }
+  .code { font-size: 2.5rem; font-weight: 700; letter-spacing: 0.35em; margin: 12px 0 20px; }
+  img.qr { width: 220px; height: 220px; background: #fff; padding: 10px; border-radius: 12px; }
+  .status { margin: 14px 0 24px; font-size: 0.9rem; color: #7fd88f; }
+  .queue { text-align: left; border-top: 1px solid #2a2e38; padding-top: 16px; }
+  .queue h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; color: #9aa4b2; margin: 0 0 10px; }
+  .queue ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .queue li { display: flex; justify-content: space-between; align-items: center; background: #1f232c; padding: 10px 12px; border-radius: 10px; }
+  .queue button { background: none; border: none; color: #ff7a7a; cursor: pointer; font-size: 1rem; }
+  .empty { color: #5c6472; font-size: 0.9rem; padding: 8px 0; }
+  .url { word-break: break-all; font-size: 0.75rem; color: #5c6472; margin-top: 10px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Отсканируйте QR, чтобы добавить песню</h1>
+    <div class="code" id="code">····</div>
+    <img class="qr" id="qr" alt="QR code" />
+    <div class="url" id="url"></div>
+    <div class="status" id="status">Подключение…</div>
+    <div class="queue">
+      <h2>Очередь <span id="count"></span></h2>
+      <ul id="queueList"></ul>
+      <div class="empty" id="emptyMsg">Пока пусто — ждём гостей.</div>
+    </div>
+  </div>
+
+<script>
+  const ws = new WebSocket(`ws://${location.host}`);
+  const codeEl = document.getElementById('code');
+  const qrEl = document.getElementById('qr');
+  const urlEl = document.getElementById('url');
+  const statusEl = document.getElementById('status');
+  const listEl = document.getElementById('queueList');
+  const emptyEl = document.getElementById('emptyMsg');
+  const countEl = document.getElementById('count');
+
+  ws.addEventListener('open', () => ws.send(JSON.stringify({ type: 'createRoom' })));
+
+  ws.addEventListener('message', (event) => {
+    const msg = JSON.parse(event.data);
+    if (msg.type === 'roomCreated') {
+      codeEl.textContent = msg.code;
+      qrEl.src = msg.qrDataUrl;
+      urlEl.textContent = msg.remoteUrl;
+      statusEl.textContent = 'Сессия активна';
+    }
+    if (msg.type === 'participants') {
+      statusEl.textContent = msg.count > 0
+        ? `Сессия активна · подключено гостей: ${msg.count}`
+        : 'Сессия активна';
+    }
+    if (msg.type === 'queueUpdated') {
+      renderQueue(msg.queue);
+    }
+  });
+
+  ws.addEventListener('close', () => {
+    statusEl.textContent = 'Соединение потеряно';
+  });
+
+  function renderQueue(queue) {
+    listEl.innerHTML = '';
+    countEl.textContent = queue.length ? `(${queue.length})` : '';
+    emptyEl.style.display = queue.length ? 'none' : 'block';
+    for (const item of queue) {
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      span.textContent = item.title;
+      const btn = document.createElement('button');
+      btn.textContent = '✕';
+      btn.title = 'Удалить из очереди';
+      btn.onclick = () => ws.send(JSON.stringify({ type: 'removeSong', id: item.id }));
+      li.append(span, btn);
+      listEl.appendChild(li);
+    }
+  }
+</script>
+</body>
+</html>

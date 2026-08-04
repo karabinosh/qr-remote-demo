@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Karaoke Remote — QR demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; min-height: 100vh; background: #0f1115; color: #f2f2f2;
+    font-family: system-ui, sans-serif; display: flex; justify-content: center;
+  }
+  .wrap { width: min(92vw, 420px); padding: 28px 0; }
+  h1 { font-size: 1.2rem; margin: 0 0 4px; }
+  .sub { color: #9aa4b2; font-size: 0.85rem; margin-bottom: 20px; }
+  .join, .app { display: none; }
+  input[type="text"] {
+    width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px;
+    border: 1px solid #2a2e38; background: #171a21; color: #f2f2f2; font-size: 1rem; margin-bottom: 10px;
+  }
+  button {
+    width: 100%; padding: 12px 14px; border-radius: 10px; border: none;
+    background: #5b8cff; color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer;
+  }
+  button:active { transform: scale(0.98); }
+  .error { color: #ff7a7a; font-size: 0.85rem; margin-top: 8px; min-height: 1.2em; }
+  .queue { margin-top: 24px; }
+  .queue h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.08em; color: #9aa4b2; }
+  .queue ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .queue li { background: #1f232c; padding: 10px 12px; border-radius: 10px; }
+  .empty { color: #5c6472; font-size: 0.9rem; }
+  .roomBadge { display: inline-block; background: #1f232c; padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; letter-spacing: 0.1em; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="join" id="joinView">
+      <h1>Подключение к сессии</h1>
+      <div class="sub">Введите код с экрана хоста</div>
+      <input type="text" id="codeInput" placeholder="XXXX" maxlength="8" autocapitalize="characters" />
+      <button id="joinBtn">Подключиться</button>
+      <div class="error" id="joinError"></div>
+    </div>
+
+    <div class="app" id="appView">
+      <div class="roomBadge" id="roomBadge"></div>
+      <h1>Добавить песню</h1>
+      <div class="sub">Появится в очереди на экране хоста</div>
+      <input type="text" id="songInput" placeholder="Название песни" />
+      <button id="addBtn">Добавить в очередь</button>
+      <div class="error" id="addError"></div>
+
+      <div class="queue">
+        <h2>Текущая очередь</h2>
+        <ul id="queueList"></ul>
+        <div class="empty" id="emptyMsg">Пока пусто.</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const ws = new WebSocket(`ws://${location.host}`);
+  const joinView = document.getElementById('joinView');
+  const appView = document.getElementById('appView');
+  const codeInput = document.getElementById('codeInput');
+  const joinBtn = document.getElementById('joinBtn');
+  const joinError = document.getElementById('joinError');
+  const roomBadge = document.getElementById('roomBadge');
+  const songInput = document.getElementById('songInput');
+  const addBtn = document.getElementById('addBtn');
+  const addError = document.getElementById('addError');
+  const listEl = document.getElementById('queueList');
+  const emptyEl = document.getElementById('emptyMsg');
+
+  const urlCode = new URLSearchParams(location.search).get('code');
+  if (urlCode) codeInput.value = urlCode.toUpperCase();
+
+  function join() {
+    const code = codeInput.value.trim().toUpperCase();
+    if (!code) return;
+    joinError.textContent = '';
+    ws.send(JSON.stringify({ type: 'joinRoom', code }));
+  }
+
+  ws.addEventListener('open', () => {
+    if (urlCode) join(); // scanned QR already carries the code -> auto-join
+  });
+
+  joinBtn.addEventListener('click', join);
+  codeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+
+  addBtn.addEventListener('click', addSong);
+  songInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') addSong(); });
+
+  function addSong() {
+    const title = songInput.value.trim();
+    if (!title) return;
+    ws.send(JSON.stringify({ type: 'addSong', title }));
+    songInput.value = '';
+  }
+
+  ws.addEventListener('message', (event) => {
+    const msg = JSON.parse(event.data);
+    if (msg.type === 'joined') {
+      joinView.style.display = 'none';
+      appView.style.display = 'block';
+      roomBadge.textContent = `Комната ${msg.code}`;
+      renderQueue(msg.queue);
+    }
+    if (msg.type === 'error') {
+      joinError.textContent = msg.message;
+    }
+    if (msg.type === 'queueUpdated') {
+      renderQueue(msg.queue);
+    }
+    if (msg.type === 'hostLeft') {
+      addError.textContent = 'Хост завершил сессию.';
+    }
+  });
+
+  function renderQueue(queue) {
+    listEl.innerHTML = '';
+    emptyEl.style.display = queue.length ? 'none' : 'block';
+    for (const item of queue) {
+      const li = document.createElement('li');
+      li.textContent = item.title;
+      listEl.appendChild(li);
+    }
+  }
+</script>
+</body>
+</html>

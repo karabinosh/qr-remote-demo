@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: qr-remote-demo
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    # RENDER_EXTERNAL_URL is injected by Render automatically — server.js
+    # picks it up on its own, no env vars need to be set here.
